@@ -1,0 +1,41 @@
+# Default scenario: a circle (A) on the left, a tilted rectangle (B) on the right,
+# and a sensor looping around an ellipse that passes through both.
+
+[simulation]
+dt = 0.05          # seconds between readings
+duration = 120.0   # seconds of simulated time
+seed = 7           # same seed -> same run (remove for a random run)
+time_scale = 1.0   # live modes only: 1.0 = real time
+
+[regions.a]
+type = "circle"
+center = [-6.0, 0.0]
+radius = 2.0
+
+[regions.b]
+type = "rectangle"
+center = [6.0, 0.0]
+width = 3.0
+height = 2.5
+rotation_deg = 20
+
+[motion]
+path = "lissajous"
+center = [0.0, 0.0]
+amplitude = [7.0, 4.0]
+frequency = [1.0, 1.0]   # equal frequencies + 90 degree phase = ellipse
+phase_deg = 90.0
+start_param = 1.5708     # start at the top of the ellipse (outside both regions)
+mean_speed = 1.5         # units per second, on average
+speed_sigma = 1.0        # speed shakes around the mean
+reversion_rate = 1.0
+min_speed = 0.2
+max_speed = 3.5
+
+[sensor]
+noise_std = 0.0          # try 0.02 for a noisy sensor
+
+[classifier]
+initial_region = "outside"
+# max_speed = 3.5        # defaults to motion.max_speed
+# noise_tolerance = 0.06 # defaults to 3 * sensor.noise_std

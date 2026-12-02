@@ -1,0 +1,27 @@
+# Different shapes: a triangle (A) and an L-shaped polygon (B), with a figure-eight path.
+
+[simulation]
+dt = 0.05
+duration = 150.0
+seed = 3
+
+[regions.a]
+type = "polygon"
+vertices = [[-9.0, -2.0], [-5.0, -2.0], [-7.0, 2.5]]
+
+[regions.b]
+type = "polygon"
+vertices = [[4.0, -3.0], [8.0, -3.0], [8.0, 0.0], [6.0, 0.0], [6.0, 3.0], [4.0, 3.0]]
+
+[motion]
+path = "lissajous"
+center = [0.0, 0.0]
+amplitude = [8.5, 4.0]
+frequency = [1.0, 2.0]
+phase_deg = 0.0
+start_param = 0.0        # starts at the middle, outside both
+mean_speed = 1.2
+max_speed = 3.0
+
+[sensor]
+noise_std = 0.01
