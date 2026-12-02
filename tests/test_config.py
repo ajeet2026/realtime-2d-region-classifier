@@ -36,3 +36,8 @@ def test_overlapping_regions_rejected():
 def test_speed_limits_validated():
     with pytest.raises(ConfigError, match="min_speed"):
         from_dict({**BASE, "motion": {"min_speed": 5, "mean_speed": 1}})
+
+
+def test_auto_start_needs_self_correct():
+    with pytest.raises(ConfigError, match="self_correct"):
+        from_dict({**BASE, "classifier": {"initial_region": "auto", "self_correct": False}})

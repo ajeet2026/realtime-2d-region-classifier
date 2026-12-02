@@ -34,7 +34,7 @@ def test_works_with_sensor_noise(seed):
 
 def test_both_regions_are_visited():
     _, ticks, _ = run("default.toml")
-    assert {t.truth for t in ticks} == set(Region)
+    assert {t.truth for t in ticks} == set(Region) - {Region.UNKNOWN}
 
 
 def test_speed_is_not_constant_but_has_requested_average():
@@ -55,3 +55,16 @@ def test_start_must_match_initial_region():
     cfg.classifier.initial_region = "a"
     with pytest.raises(ConfigError, match="starts in"):
         Simulation(cfg)
+
+
+@pytest.mark.parametrize("seed", range(15))
+def test_noisy_runs_recover_from_mistakes(seed):
+    # Without the size check, one wrong flip could leave a run at ~15% accuracy.
+    _, _, s = run("default.toml", seed=seed, noise=0.02)
+    assert s["accuracy"] > 0.85
+
+
+def test_auto_start_finds_region_without_config():
+    cfg, ticks, s = run("polygons.toml")
+    assert cfg.classifier.initial_region == "auto"
+    assert s["unknown_ticks"] <= 2 and ticks[-1].estimate is not Region.UNKNOWN

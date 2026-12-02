@@ -16,6 +16,7 @@ class Shape(Protocol):
     def distance_to_boundary(self, p: Point) -> float: ...
     def contains(self, p: Point) -> bool: ...
     def outline(self) -> list[Point]: ...
+    def max_inside_distance(self) -> float: ...
 
 
 def _point_segment_distance(p: Point, a: Point, b: Point) -> float:
@@ -43,6 +44,10 @@ class Circle:
 
     def contains(self, p: Point) -> bool:
         return math.hypot(p[0] - self.center[0], p[1] - self.center[1]) < self.radius
+
+    def max_inside_distance(self) -> float:
+        """Largest distance to the boundary that any point inside can have."""
+        return self.radius
 
     def outline(self, n: int = 128) -> list[Point]:
         cx, cy = self.center
@@ -81,6 +86,20 @@ class Polygon:
 
     def outline(self) -> list[Point]:
         return list(self.vertices)
+
+    def max_inside_distance(self, n: int = 80) -> float:
+        """An upper bound (never too small) for the largest distance to the boundary
+        inside the polygon. We test a grid of points and add half a grid cell, because
+        distance changes by at most 1 per unit of movement."""
+        xs, ys = zip(*self.vertices)
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        best = 0.0
+        for i in range(n + 1):
+            for j in range(n + 1):
+                p = (x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * j / n)
+                if self.contains(p):
+                    best = max(best, self.distance_to_boundary(p))
+        return best + 0.5 * math.hypot((x1 - x0) / n, (y1 - y0) / n)
 
 
 def rectangle(center: Point, width: float, height: float, rotation_deg: float = 0.0) -> Polygon:

@@ -65,17 +65,21 @@ class ClassifierConfig:
     max_speed: float | None = None        # speed limit of the sensor; defaults to motion.max_speed
     noise_tolerance: float | None = None  # defaults to 3 x sensor.noise_std
     margin: float = 1.25                  # safety factor on the crossing threshold
-    initial_region: str = "outside"       # where the sensor is when it switches on
+    initial_region: str = "auto"          # 'auto', 'outside', 'a' or 'b'
+    self_correct: bool = True             # fix wrong answers using the size of each region
 
     def __post_init__(self) -> None:
-        if self.initial_region not in ("outside", "a", "b"):
-            raise ConfigError("[classifier] initial_region must be 'outside', 'a' or 'b'")
+        if self.initial_region not in ("auto", "outside", "a", "b"):
+            raise ConfigError("[classifier] initial_region must be 'auto', 'outside', 'a' or 'b'")
+        if self.initial_region == "auto" and not self.self_correct:
+            raise ConfigError("[classifier] initial_region = 'auto' needs self_correct = true")
         if self.margin < 1.0:
             raise ConfigError("[classifier] margin must be >= 1.0")
 
     @property
     def initial(self) -> Region:
-        return {"outside": Region.OUTSIDE, "a": Region.IN_A, "b": Region.IN_B}[self.initial_region]
+        return {"auto": Region.UNKNOWN, "outside": Region.OUTSIDE,
+                "a": Region.IN_A, "b": Region.IN_B}[self.initial_region]
 
 
 @dataclass

@@ -19,7 +19,7 @@ center = [0.0, 0.0]
 amplitude = [8.5, 4.0]
 frequency = [1.0, 2.0]
 phase_deg = 0.0
-start_param = 0.0        # starts at the middle, outside both
+start_param = 0.0        # starts at the middle
 mean_speed = 1.2
 max_speed = 3.0
 

@@ -1,3 +1,5 @@
+import pytest
+
 from region_engine.classifier import CrossingDetector, RegionClassifier
 from region_engine.models import Region
 
@@ -66,3 +68,28 @@ def test_classifier_undoes_impossible_inside_both():
 def test_initial_region_is_respected():
     clf = RegionClassifier(lambda: 5.0, lambda: 5.0, max_step=0.2, initial=Region.IN_B)
     assert clf.update() is Region.IN_B
+
+
+def test_size_check_fixes_a_wrong_flip():
+    # d dips to 0.1 (a graze, not a real crossing) -> wrongly "In A" ...
+    a = Script([5, 3, 1, 0.1, 1, 1.5, 6, 7])
+    b = Script([9] * 8)
+    clf = RegionClassifier(a, b, max_step=0.4, max_inside_a=2.0, max_inside_b=2.0)
+    states = [clf.update() for _ in range(8)]
+    assert states[4] is Region.IN_A
+    # ... but d = 6 is more than any point inside A can have, so it must be Outside
+    assert states[6] is Region.OUTSIDE and clf.corrections == 1
+
+
+def test_unknown_start_is_resolved_by_size_check():
+    clf = RegionClassifier(Script([0.5, 1.0, 5.0, 5.0]), Script([9, 9, 9, 9]),
+                           max_step=0.4, initial=Region.UNKNOWN,
+                           max_inside_a=2.0, max_inside_b=2.0)
+    states = [clf.update() for _ in range(4)]
+    assert states[0] is Region.UNKNOWN     # near A, and B is far: cannot tell yet
+    assert states[2] is Region.OUTSIDE
+
+
+def test_unknown_start_needs_limits():
+    with pytest.raises(ValueError):
+        RegionClassifier(lambda: 1.0, lambda: 1.0, max_step=0.2, initial=Region.UNKNOWN)

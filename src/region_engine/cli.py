@@ -21,6 +21,10 @@ def _parser() -> argparse.ArgumentParser:
                    help="console mode: wait dt/time_scale between readings")
     p.add_argument("-v", "--verbose", action="store_true",
                    help="console mode: print every reading")
+    p.add_argument("--serve", action="store_true",
+                   help="start a web viewer at http://localhost:PORT (no extra packages needed)")
+    p.add_argument("--host", default="127.0.0.1", help="--serve: address to listen on")
+    p.add_argument("--port", type=int, default=8000, help="--serve: port (default 8000)")
     p.add_argument("--save-plot", metavar="FILE",
                    help="save a picture of the whole run (needs matplotlib)")
     p.add_argument("--seed", type=int, help="override simulation.seed")
@@ -63,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         cfg = with_overrides(load_config(args.config), seed=args.seed, duration=args.duration,
                              noise=args.noise, time_scale=args.time_scale, dt=args.dt)
+        if args.serve:
+            from .web import serve
+            serve(cfg, args.host, args.port)
+            return 0
         if args.live:
             from .viz import run_live
             run_live(cfg)

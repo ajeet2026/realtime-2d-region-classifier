@@ -45,3 +45,12 @@ def test_build_shape_errors():
         build_shape("a", {"type": "circle", "center": [0, 0]})
     with pytest.raises(ValueError):
         Circle((0, 0), -1)
+
+
+def test_max_inside_distance_is_a_safe_upper_bound():
+    assert Circle((0, 0), 2).max_inside_distance() == 2
+    r = rectangle((0, 0), 4, 2)             # true answer is 1.0
+    assert 1.0 <= r.max_inside_distance() < 1.1
+    tri = Polygon(((0, 0), (6, 0), (0, 6)))
+    area, s_half = 18.0, (6 + 6 + 6 * 2 ** 0.5) / 2     # inradius = area / half-perimeter
+    assert tri.max_inside_distance() >= area / s_half - 1e-9

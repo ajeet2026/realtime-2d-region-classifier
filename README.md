@@ -19,9 +19,22 @@ pip install -e ".[viz]"
 
 region-engine                     # console run with the default scenario
 region-engine --realtime          # same, but paced in real time
-region-engine --live              # animated window (map, status, distance signals)
+region-engine --serve             # web viewer: open http://localhost:8000
+region-engine --live              # animated desktop window (needs matplotlib)
 region-engine -c configs/polygons.toml --noise 0.02 --save-plot run.png
 ```
+
+### Web viewer (localhost)
+
+```bash
+region-engine --serve                 # then open http://localhost:8000
+region-engine --serve --port 9000     # another port
+```
+
+The page shows the map, a big In A / In B / Outside label and the live distance signals.
+It needs no extra packages. The Python engine runs the simulation and streams each
+reading to the browser. You can add `?seed=5&noise=0.02&speed=2` to the URL
+(`speed` is a time multiplier). The *Restart* button runs it again.
 
 Example console output:
 
@@ -49,7 +62,15 @@ The classifier uses how the distance **changes over time**:
 `d[k-1] + d[k] <= max_speed * dt`. So the lower reading is at most half a step:
 `threshold = 0.5 * max_speed * dt * margin (+ noise tolerance)`.
 
-**Extra rules.**
+**Extra rules (recovering from mistakes).**
+- **Size check (self-correction).** A point inside a region can never be farther from
+  its boundary than the region's "largest inside distance" (for a circle, its radius).
+  If the engine says "In A" but `get_dist_a()` is bigger than that, it must be wrong and
+  is forced back to Outside. So one wrong flip no longer stays wrong for the rest of the run.
+  Turn off with `self_correct = false`.
+- **Automatic start.** With `initial_region = "auto"` (default) the answer is `Unknown`
+  until the size check proves where the sensor is, which is usually the first reading
+  if the sensor starts away from the regions. You can still set `outside`, `a` or `b`.
 - The regions are disjoint, so "inside both" is impossible. If it happens, the weaker
   (less certain) entry is undone.
 - Only past and current readings are used. The V is confirmed one reading after the
@@ -67,7 +88,7 @@ bad values give a clear error. See [`configs/default.toml`](configs/default.toml
 | `[regions.a]`, `[regions.b]` | `type = "circle"` (`center`, `radius`), `"rectangle"` (`center`, `width`, `height`, `rotation_deg`), or `"polygon"` (`vertices`, can be concave) |
 | `[motion]` | `path`, `center`, `amplitude`, `frequency`, `phase_deg`, `start_param`, `mean_speed`, `speed_sigma`, `reversion_rate`, `min_speed`, `max_speed` |
 | `[sensor]` | `noise_std` (Gaussian noise on distances) |
-| `[classifier]` | `initial_region`, `max_speed`, `noise_tolerance`, `margin` |
+| `[classifier]` | `initial_region` (`auto` / `outside` / `a` / `b`), `self_correct`, `max_speed`, `noise_tolerance`, `margin` |
 | `[simulation]` | `dt`, `duration`, `seed`, `time_scale` |
 
 CLI flags `--seed --duration --dt --noise --time-scale` override the file.
@@ -108,21 +129,41 @@ src/region_engine/
   sensor.py      simulated sensor: path, varying speed, get_dist_a/b
   classifier.py  CrossingDetector + RegionClassifier (the algorithm)
   simulation.py  ties sensor + classifier + hidden ground truth together
-  viz.py         live animation and saved plots (optional)
+  viz.py         desktop animation and saved plots (optional, matplotlib)
+  web.py         localhost web viewer (standard library only)
   cli.py         command line
 ```
 
+## How well does it work?
+
+30 random runs per row, default scenario, 120 s each. "Without fix" means
+`self_correct = false` and a known start.
+
+| Sensor noise | Without fix: worst run | With fix: worst run | With fix: median |
+|---|---|---|---|
+| 0.00 | 99.4% | 99.4% | 99.6% |
+| 0.02 | 14.7% | **92.1%** | 98.8% |
+| 0.05 | 8.3% | **89.5%** | 97.1% |
+| 0.10 | 4.9% | **82.3%** | 89.2% |
+| 0.20 | 16.3% | 70.9% | 80.6% |
+
+Without the fix, one wrong flip could ruin a whole run. With it, the engine recovers.
+
 ## Limitations (please read)
 
-- **The start state must be known** (`initial_region`, default `outside`). Unsigned
-  distances alone cannot reveal it.
-- **Grazing.** A path that comes within the threshold of a boundary and turns back without
-  crossing looks like a crossing. Keep `max_speed * dt` small compared with the region size
-  and with how close the path can get to a boundary without crossing.
+- **Unknown start.** In `auto` mode the answer is `Unknown` until the sensor has been far
+  enough from a region to prove it is outside. If it starts right next to a region, that
+  can take a while.
+- **The size check only helps once the sensor moves away.** After a wrong flip, the answer
+  stays wrong while the distance is still below the region's limit. Small regions recover
+  fastest.
+- **Grazing.** A path that comes within the threshold of a boundary and turns back looks
+  like a crossing until the size check fixes it. Keep `max_speed * dt` small compared with
+  the region size and the gaps.
 - **Fast motion or slow sampling** (`max_speed * dt` close to the gap between regions)
   makes crossings ambiguous.
-- Very large noise (more than about a third of the threshold) needs a larger
-  `noise_tolerance`, which adds delay.
+- **Heavy noise** (above about 0.1 in the default scenario) still gives many wrong ticks,
+  even though the engine recovers. Raise `noise_tolerance` or lower the noise.
 - A crossing in the very last reading is not yet confirmed (the ~1 tick delay).
 
 ## License

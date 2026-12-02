@@ -7,7 +7,8 @@ from .config import AppConfig
 from .models import Region
 from .simulation import Simulation, Tick
 
-COLORS = {Region.OUTSIDE: "#888888", Region.IN_A: "#1f77b4", Region.IN_B: "#ff7f0e"}
+COLORS = {Region.OUTSIDE: "#888888", Region.IN_A: "#1f77b4", Region.IN_B: "#ff7f0e",
+          Region.UNKNOWN: "#cccccc"}
 
 
 def _mpl():

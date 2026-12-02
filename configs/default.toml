@@ -36,6 +36,6 @@ max_speed = 3.5
 noise_std = 0.0          # try 0.02 for a noisy sensor
 
 [classifier]
-initial_region = "outside"
+initial_region = "auto"   # "auto" finds the start region itself; or "outside", "a", "b"
 # max_speed = 3.5        # defaults to motion.max_speed
 # noise_tolerance = 0.06 # defaults to 3 * sensor.noise_std

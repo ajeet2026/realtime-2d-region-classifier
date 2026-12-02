@@ -27,17 +27,23 @@ class Simulation:
     def __init__(self, cfg: AppConfig) -> None:
         self.cfg = cfg
         self.sensor = SimulatedSensor(cfg)
-        if self.sensor.true_region() is not cfg.classifier.initial:
+        initial = cfg.classifier.initial
+        if initial is not Region.UNKNOWN and self.sensor.true_region() is not initial:
             raise ConfigError(
                 f"the path starts in '{self.sensor.true_region().value}' but "
                 f"[classifier] initial_region says '{cfg.classifier.initial.value}'. "
                 "Change motion.start_param or initial_region.")
+        shape_a, shape_b = cfg.shapes()
+        limits = ((shape_a.max_inside_distance(), shape_b.max_inside_distance())
+                  if cfg.classifier.self_correct else (None, None))
         self.classifier = RegionClassifier(
             self.sensor.get_dist_a, self.sensor.get_dist_b,
             max_step=cfg.classifier_max_speed * cfg.simulation.dt,
             noise_tolerance=cfg.classifier_noise_tolerance,
             margin=cfg.classifier.margin,
             initial=cfg.classifier.initial,
+            max_inside_a=limits[0],
+            max_inside_b=limits[1],
         )
 
     def ticks(self) -> Iterator[Tick]:
@@ -61,13 +67,14 @@ def summarize(ticks: list[Tick], dt: float) -> dict:
         # A crossing in the very last reading cannot be confirmed yet (answer is ~1 tick
         # late), so it is not counted as a missed change.
         true_changes += cur.truth is not prev.truth and cur is not ticks[-1]
-        est_changes += cur.estimate is not prev.estimate
+        est_changes += cur.estimate is not prev.estimate and prev.estimate is not Region.UNKNOWN
     for tk in ticks:
         run = run + 1 if tk.estimate is not tk.truth else 0
         wrong += tk.estimate is not tk.truth
         longest = max(longest, run)
     return {
         "ticks": len(ticks),
+        "unknown_ticks": sum(tk.estimate is Region.UNKNOWN for tk in ticks),
         "accuracy": 1 - wrong / len(ticks),
         "true_transitions": true_changes,
         "detected_transitions": est_changes,

@@ -72,8 +72,54 @@ class CrossingDetector:
         return False
 
 
+class _RegionTracker:
+    """Keeps the inside/outside belief for ONE region.
+
+    inside = base XOR parity. `parity` flips on every confirmed crossing. `base` is the
+    start state (None = not known yet). Because of this split, a crossing seen while the
+    start state is still unknown is not lost.
+    """
+
+    def __init__(self, threshold: float, tolerance: float, max_inside: float | None,
+                 initial_inside: bool | None) -> None:
+        self.detector = CrossingDetector(threshold, tolerance)
+        self.max_inside = max_inside
+        self.tolerance = tolerance
+        self.corrections = 0
+        self.crossed_now = False
+        self._parity = False
+        self._base = initial_inside
+
+    @property
+    def inside(self) -> bool | None:
+        return None if self._base is None else self._base != self._parity
+
+    def update(self, d: float) -> None:
+        self.crossed_now = self.detector.update(d)
+        if self.crossed_now:
+            self._parity = not self._parity
+        # Size check: a point inside can never be farther from the boundary than
+        # max_inside. If d is larger, the sensor MUST be outside.
+        if self.max_inside is not None and d > self.max_inside + self.tolerance:
+            if self.inside:
+                self.corrections += 1
+            self._base = self._parity      # makes inside == False
+
+    def undo_last_crossing(self) -> None:
+        self._parity = not self._parity
+
+
 class RegionClassifier:
-    """Calls the two sensor functions and reports In A / In B / Outside."""
+    """Calls the two sensor functions and reports In A / In B / Outside.
+
+    Besides the crossing detector, two safety rules make it recover from mistakes:
+
+    * size check (needs max_inside_a / max_inside_b): if d is bigger than any point inside
+      the region can have, the answer is forced to "outside" for that region. This fixes a
+      wrong flip as soon as the sensor moves far enough away.
+    * start-up (initial=Region.UNKNOWN): the answer is "Unknown" until the size check
+      proves where the sensor is. No start region has to be configured.
+    """
 
     def __init__(
         self,
@@ -84,44 +130,48 @@ class RegionClassifier:
         noise_tolerance: float = 0.0,
         margin: float = 1.25,
         initial: Region = Region.OUTSIDE,
+        max_inside_a: float | None = None,
+        max_inside_b: float | None = None,
     ) -> None:
+        if initial is Region.UNKNOWN and (max_inside_a is None or max_inside_b is None):
+            raise ValueError("an unknown start needs max_inside_a and max_inside_b")
         threshold = 0.5 * max_step * margin + noise_tolerance
+        known = initial is not Region.UNKNOWN
         self._get_a, self._get_b = get_dist_a, get_dist_b
-        self._det_a = CrossingDetector(threshold, noise_tolerance)
-        self._det_b = CrossingDetector(threshold, noise_tolerance)
-        self._in_a = initial is Region.IN_A
-        self._in_b = initial is Region.IN_B
+        self._a = _RegionTracker(threshold, noise_tolerance, max_inside_a,
+                                 (initial is Region.IN_A) if known else None)
+        self._b = _RegionTracker(threshold, noise_tolerance, max_inside_b,
+                                 (initial is Region.IN_B) if known else None)
         self.last_distances: tuple[float, float] = (float("nan"), float("nan"))
-        self.conflicts = 0   # times we had to undo an impossible "inside both" state
+        self.conflicts = 0   # times we undid an impossible "inside both" state
+
+    @property
+    def corrections(self) -> int:
+        """How many times the size check fixed a wrong 'inside' answer."""
+        return self._a.corrections + self._b.corrections
 
     @property
     def current_region(self) -> Region:
-        if self._in_a:
+        a, b = self._a.inside, self._b.inside
+        if a:
             return Region.IN_A
-        if self._in_b:
+        if b:
             return Region.IN_B
-        return Region.OUTSIDE
+        if a is False and b is False:
+            return Region.OUTSIDE
+        return Region.UNKNOWN
 
     def update(self) -> Region:
         """Read both distances once and return the current region."""
         da, db = self._get_a(), self._get_b()
         self.last_distances = (da, db)
+        self._a.update(da)
+        self._b.update(db)
 
-        crossed_a = self._det_a.update(da)
-        crossed_b = self._det_b.update(db)
-        was_a, was_b = self._in_a, self._in_b
-        if crossed_a:
-            self._in_a = not self._in_a
-        if crossed_b:
-            self._in_b = not self._in_b
-
-        if self._in_a and self._in_b:
+        if self._a.inside and self._b.inside:
             # Regions are disjoint, so this cannot be true. Undo the less certain entry.
             self.conflicts += 1
-            entered_a = crossed_a and not was_a
-            entered_b = crossed_b and not was_b
-            if entered_a and (not entered_b or self._det_a.last_min >= self._det_b.last_min):
-                self._in_a = False
-            else:
-                self._in_b = False
+            entered = [t for t in (self._a, self._b) if t.crossed_now]
+            victim = max(entered, key=lambda t: t.detector.last_min) if entered else self._a
+            victim.undo_last_crossing()
         return self.current_region
